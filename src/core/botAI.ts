@@ -7,6 +7,7 @@ export interface BotDecision {
   aimTarget: Vec2;
   castSlot: 0 | 1 | 2 | null;
   basicAttack: boolean;
+  guard: boolean;
 }
 
 export class BotAI {
@@ -95,11 +96,11 @@ export class BotAI {
 
     this.thinkTimer -= dt;
     if (this.thinkTimer > 0 || bot.cast || bot.dash) {
-      return { moveDir, aimTarget, castSlot: null, basicAttack: false };
+      return { moveDir, aimTarget, castSlot: null, basicAttack: false, guard: Boolean(incomingThreat && bot.guardGauge > 30) };
     }
     this.thinkTimer = 0.24 + Math.random() * 0.16;
 
-    // 1. Defensive Wall or Dash if projectile incoming
+    // 1. Defensive Wall or Dash if projectile incoming, else Arcane Guard!
     if (incomingThreat) {
       const defSlot = this.findReadySlot(bot, (s) => s.delivery === 'wall' || s.delivery === 'dash');
       if (defSlot !== null) {
@@ -111,7 +112,11 @@ export class BotAI {
               : { x: bot.pos.x + moveDir.x * 4, z: bot.pos.z + moveDir.z * 4 },
           castSlot: defSlot,
           basicAttack: false,
+          guard: false,
         };
+      }
+      if (bot.guardGauge > 28 && bot.guardBrokenTimer <= 0) {
+        return { moveDir: { x: 0, z: 0 }, aimTarget, castSlot: null, basicAttack: false, guard: true };
       }
     }
 
@@ -122,7 +127,7 @@ export class BotAI {
     if (conductiveNearPlayer) {
       const elecSlot = this.findReadySlot(bot, (s) => s.tags.force === 'electric');
       if (elecSlot !== null) {
-        return { moveDir, aimTarget: { ...conductiveNearPlayer.pos }, castSlot: elecSlot, basicAttack: false };
+        return { moveDir, aimTarget: { ...conductiveNearPlayer.pos }, castSlot: elecSlot, basicAttack: false, guard: false };
       }
     }
 
@@ -133,7 +138,7 @@ export class BotAI {
     if (gasNear) {
       const windSlot = this.findReadySlot(bot, (s) => s.tags.force === 'push');
       if (windSlot !== null) {
-        return { moveDir, aimTarget, castSlot: windSlot, basicAttack: false };
+        return { moveDir, aimTarget, castSlot: windSlot, basicAttack: false, guard: false };
       }
     }
 
@@ -145,16 +150,16 @@ export class BotAI {
       return d <= 12.5;
     });
     if (readyOffensive !== null && Math.random() < 0.72) {
-      return { moveDir, aimTarget, castSlot: readyOffensive, basicAttack: false };
+      return { moveDir, aimTarget, castSlot: readyOffensive, basicAttack: false, guard: false };
     }
 
     // 5. Basic Attack to deal damage & recover Mana
-    const basicRange = basicSpec.kind === 'bolt' ? 9.5 : basicSpec.range + 0.6;
+    const basicRange = basicSpec.kind === 'bolt' ? 9.5 : basicSpec.range + 0.8;
     if (d <= basicRange && bot.basicCooldown <= 0) {
-      return { moveDir, aimTarget, castSlot: null, basicAttack: true };
+      return { moveDir, aimTarget, castSlot: null, basicAttack: true, guard: false };
     }
 
-    return { moveDir, aimTarget, castSlot: null, basicAttack: false };
+    return { moveDir, aimTarget, castSlot: null, basicAttack: false, guard: false };
   }
 
   private findReadySlot(

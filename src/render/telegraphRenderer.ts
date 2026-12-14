@@ -7,6 +7,7 @@ interface TelegraphSlot {
   group: THREE.Group;
   outerRing: THREE.Mesh;
   innerFill: THREE.Mesh;
+  verticalRim: THREE.Mesh;
   lineRect: THREE.Mesh;
   lineFill: THREE.Mesh;
   wallBox: THREE.Mesh;
@@ -51,6 +52,19 @@ export class TelegraphRenderer {
     const innerFill = new THREE.Mesh(new THREE.CircleGeometry(1.0, 40), fillMat);
     innerFill.rotation.x = -Math.PI / 2;
 
+    // Vertical translucent danger rim (height 0.58m) so low third-person camera reads Zone depth cleanly!
+    const verticalRim = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.0, 1.0, 0.58, 36, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: baseOpacity * 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    verticalRim.position.y = 0.29;
+
     const lineRect = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat.clone());
     lineRect.rotation.x = -Math.PI / 2;
 
@@ -63,10 +77,10 @@ export class TelegraphRenderer {
     const wallFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fillMat.clone());
     wallFill.rotation.x = -Math.PI / 2;
 
-    group.add(outerRing, innerFill, lineRect, lineFill, wallBox, wallFill);
+    group.add(outerRing, innerFill, verticalRim, lineRect, lineFill, wallBox, wallFill);
     this.scene.add(group);
 
-    return { group, outerRing, innerFill, lineRect, lineFill, wallBox, wallFill };
+    return { group, outerRing, innerFill, verticalRim, lineRect, lineFill, wallBox, wallFill };
   }
 
   sync(
@@ -132,6 +146,7 @@ export class TelegraphRenderer {
   ): void {
     slot.outerRing.visible = false;
     slot.innerFill.visible = false;
+    slot.verticalRim.visible = false;
     slot.lineRect.visible = false;
     slot.lineFill.visible = false;
     slot.wallBox.visible = false;
@@ -142,6 +157,7 @@ export class TelegraphRenderer {
     };
     setCol(slot.outerRing);
     setCol(slot.innerFill);
+    setCol(slot.verticalRim);
     setCol(slot.lineRect);
     setCol(slot.lineFill);
     setCol(slot.wallBox);
@@ -163,6 +179,9 @@ export class TelegraphRenderer {
       slot.outerRing.visible = true;
       slot.outerRing.scale.set(radius, radius, 1);
 
+      slot.verticalRim.visible = true;
+      slot.verticalRim.scale.set(radius, 1, radius);
+
       slot.innerFill.visible = true;
       const fillR = Math.max(0.08, radius * progress);
       slot.innerFill.scale.set(fillR, fillR, 1);
@@ -173,6 +192,9 @@ export class TelegraphRenderer {
 
       slot.outerRing.visible = true;
       slot.outerRing.scale.set(radius, radius, 1);
+
+      slot.verticalRim.visible = true;
+      slot.verticalRim.scale.set(radius, 1, radius);
 
       slot.innerFill.visible = true;
       const fillR = Math.max(0.1, radius * progress);

@@ -69,6 +69,10 @@ export class SfxSynth {
       case 'evade_dash':
         this.playDashWhoosh();
         break;
+      case 'guard_block':
+        this.playGuardSound(ev.broken);
+        if (ev.broken) onHeavyAudio?.();
+        break;
       case 'round_end':
         this.playFinisherBoom();
         onHeavyAudio?.();
@@ -337,6 +341,31 @@ export class SfxSynth {
     src.connect(filter).connect(gain).connect(ctx.destination);
     src.start(now);
     src.stop(now + 0.19);
+  }
+
+  private playGuardSound(broken: boolean): void {
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    if (broken) {
+      // Glassy crystalline shatter + bass drop
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(680, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.34);
+      g.gain.setValueAtTime(this.volume * 0.42, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    } else {
+      // Crisp resonant arcane shield deflect chime
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(this.jitter(820), now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+      g.gain.setValueAtTime(this.volume * 0.28, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    }
+    osc.connect(g).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + (broken ? 0.38 : 0.18));
   }
 
   private playFinisherBoom(): void {

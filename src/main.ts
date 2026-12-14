@@ -2,10 +2,9 @@ import './styles.css';
 import { BgmManager } from './audio/bgmManager';
 import { SfxSynth } from './audio/sfxSynth';
 import { makeQuickLabSkill, PRESET_LOADOUTS } from './core/presets';
-import type { ElementId } from './core/types';
+import type { ElementId, Vec2 } from './core/types';
 import { WorldSimulation } from './core/world';
 import { EntityRenderer } from './render/entityRenderer';
-import { InputRaycaster } from './render/inputRaycaster';
 import { SceneManager } from './render/sceneManager';
 import { TelegraphRenderer } from './render/telegraphRenderer';
 import type { VisualThemeId } from './render/themes';
@@ -23,25 +22,38 @@ const scoutingEl = document.getElementById('scouting-overlay')!;
 // Core Simulation (Headless 2D XZ)
 const world = new WorldSimulation(PRESET_LOADOUTS[0].loadout);
 
-// Three.js Render Pipeline (3D Angled Top-Down)
+// Three.js Render Pipeline (Naruto Storm Third-Person Lock-On Arena)
 const sceneMgr = new SceneManager(canvasRoot);
-const raycaster = new InputRaycaster(sceneMgr.scene);
 const entityRenderer = new EntityRenderer(sceneMgr.scene);
 const telegraphRenderer = new TelegraphRenderer(sceneMgr.scene);
 const vfx = new VfxSystem(sceneMgr.scene);
 
-// Audio Layer (Web Audio SFX + Procedural/Google Flow BGM with Ducking)
+// Audio Layer (Web Audio SFX + Google Flow Arcane Duel BGM with Ducking)
 const sfx = new SfxSynth();
 const bgm = new BgmManager();
 let audioUnlocked = false;
 let currentThemeId: VisualThemeId = 'classic_arcane';
 let botPresetIdx = 1;
+let rightMouseHeld = false;
 
 function ensureAudioUnlocked(): void {
   if (audioUnlocked) return;
   audioUnlocked = true;
   const ctx = sfx.unlock();
   bgm.start(ctx);
+}
+
+/**
+ * Lock-On Target in Storm Third-Person:
+ * Aims automatically at the opponent with subtle velocity lead for responsive jutsus.
+ */
+function getLockedTarget(leadSec = 0.14): Vec2 {
+  const e = world.getEnemy();
+  if (!e) return { x: 4, z: 0 };
+  return {
+    x: e.pos.x + e.vel.x * leadSec,
+    z: e.pos.z + e.vel.z * leadSec,
+  };
 }
 
 // UI Layer
@@ -51,10 +63,7 @@ const crafter = new SkillCrafterDrawer(crafterEl, PRESET_LOADOUTS[0].loadout, sc
   },
   onTestCast: (skill) => {
     ensureAudioUnlocked();
-    const p = world.getPlayer();
-    const e = world.getEnemy();
-    const target = e ? { ...e.pos } : { x: p.pos.x + 4, z: p.pos.z };
-    world.castAdhocSkill(p, skill, target);
+    world.castAdhocSkill(world.getPlayer(), skill, getLockedTarget(0));
   },
   onClose: () => {},
 });
@@ -90,25 +99,15 @@ const hud = new HudView(hudRoot, floatLayer, {
   },
   onQuickLabCast: (el) => {
     ensureAudioUnlocked();
-    const target =
-      Math.hypot(raycaster.aimTarget.x, raycaster.aimTarget.z) > 0.1
-        ? raycaster.aimTarget
-        : world.getEnemy().pos;
-    world.castAdhocSkill(world.getPlayer(), makeQuickLabSkill(el), target);
+    world.castAdhocSkill(world.getPlayer(), makeQuickLabSkill(el), getLockedTarget(0));
   },
   onClickSkillSlot: (slot) => {
     ensureAudioUnlocked();
-    world.queuePlayerSkill(slot, world.getEnemy().pos);
+    world.queuePlayerSkill(slot, getLockedTarget());
   },
   onClickDash: () => {
     ensureAudioUnlocked();
-    const move = getMoveInput();
-    const p = world.getPlayer();
-    const dir =
-      Math.hypot(move.x, move.z) > 0.05
-        ? move
-        : { x: raycaster.aimTarget.x - p.pos.x, z: raycaster.aimTarget.z - p.pos.z };
-    world.queuePlayerEvadeDash(dir);
+    triggerStormDash();
   },
 });
 
@@ -132,7 +131,7 @@ const scouting = new ScoutingOverlay(scoutingEl, {
   },
 });
 
-// Keyboard & Pointer Controls
+// Keyboard & Pointer Controls (Camera-Relative WASD + Lock-On + RMB Guard)
 const keys = new Set<string>();
 const LAB_KEY_MAP: Record<string, ElementId> = {
   Digit1: 'water',
@@ -146,6 +145,42 @@ const LAB_KEY_MAP: Record<string, ElementId> = {
 function isTypingInField(ev: KeyboardEvent): boolean {
   const tag = (ev.target as HTMLElement | null)?.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+/**
+ * Converts WASD into Camera-Relative XZ world vector (W = toward enemy, A/D = circular strafe, S = retreat)
+ */
+function getCameraRelativeMove(): Vec2 {
+  let fwdInput = 0;
+  let rightInput = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) fwdInput += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) fwdInput -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) rightInput += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) rightInput -= 1;
+
+  if (fwdInput === 0 && rightInput === 0) return { x: 0, z: 0 };
+
+  const { forward, right } = sceneMgr.getCameraBasisXZ();
+  const vx = forward.x * fwdInput + right.x * rightInput;
+  const vz = forward.z * fwdInput + right.z * rightInput;
+  const len = Math.hypot(vx, vz);
+  return len > 1e-4 ? { x: vx / len, z: vz / len } : { x: 0, z: 0 };
+}
+
+/**
+ * Storm-style Space Dash (2 MP, No CD):
+ * - Holding A/D/S -> Ninja Side-Step / Back-Dash evade
+ * - Holding W or Neutral -> Chakra Rush straight toward locked opponent!
+ */
+function triggerStormDash(): void {
+  const move = getCameraRelativeMove();
+  if (Math.hypot(move.x, move.z) > 0.05) {
+    world.queuePlayerEvadeDash(move);
+  } else {
+    const p = world.getPlayer();
+    const target = getLockedTarget(0);
+    world.queuePlayerEvadeDash({ x: target.x - p.pos.x, z: target.z - p.pos.z });
+  }
 }
 
 window.addEventListener('keydown', (ev) => {
@@ -167,22 +202,16 @@ window.addEventListener('keydown', (ev) => {
 
   if (ev.code === 'Space') {
     ev.preventDefault();
-    const move = getMoveInput();
-    const p = world.getPlayer();
-    const dir =
-      Math.hypot(move.x, move.z) > 0.05
-        ? move
-        : { x: raycaster.aimTarget.x - p.pos.x, z: raycaster.aimTarget.z - p.pos.z };
-    world.queuePlayerEvadeDash(dir);
+    triggerStormDash();
     return;
   }
 
-  if (ev.code === 'KeyQ') world.queuePlayerSkill(0, raycaster.aimTarget);
-  if (ev.code === 'KeyE') world.queuePlayerSkill(1, raycaster.aimTarget);
-  if (ev.code === 'KeyX') world.queuePlayerSkill(2, raycaster.aimTarget);
+  if (ev.code === 'KeyQ') world.queuePlayerSkill(0, getLockedTarget());
+  if (ev.code === 'KeyE') world.queuePlayerSkill(1, getLockedTarget());
+  if (ev.code === 'KeyX') world.queuePlayerSkill(2, getLockedTarget());
 
   if (world.match.mode === 'playground' && LAB_KEY_MAP[ev.code]) {
-    world.castAdhocSkill(world.getPlayer(), makeQuickLabSkill(LAB_KEY_MAP[ev.code]), raycaster.aimTarget);
+    world.castAdhocSkill(world.getPlayer(), makeQuickLabSkill(LAB_KEY_MAP[ev.code]), getLockedTarget(0));
   }
 });
 
@@ -190,15 +219,28 @@ window.addEventListener('keyup', (ev) => {
   keys.delete(ev.code);
 });
 
-sceneMgr.renderer.domElement.addEventListener('pointermove', (ev) => {
-  raycaster.updateFromPointer(ev.clientX, ev.clientY, sceneMgr.renderer.domElement, sceneMgr.camera);
+window.addEventListener('blur', () => {
+  keys.clear();
+  rightMouseHeld = false;
+});
+
+sceneMgr.renderer.domElement.addEventListener('contextmenu', (ev) => {
+  ev.preventDefault();
 });
 
 sceneMgr.renderer.domElement.addEventListener('pointerdown', (ev) => {
-  if (ev.button !== 0) return;
   ensureAudioUnlocked();
-  raycaster.updateFromPointer(ev.clientX, ev.clientY, sceneMgr.renderer.domElement, sceneMgr.camera);
-  world.queuePlayerBasic(raycaster.aimTarget);
+  if (ev.button === 0) {
+    world.queuePlayerBasic(getLockedTarget(0.05));
+  } else if (ev.button === 2) {
+    rightMouseHeld = true;
+  }
+});
+
+window.addEventListener('pointerup', (ev) => {
+  if (ev.button === 2) {
+    rightMouseHeld = false;
+  }
 });
 
 // Fixed-Timestep 60Hz Game Loop
@@ -206,26 +248,16 @@ const FIXED_DT = 1 / 60;
 let accumulator = 0;
 let lastFrame = performance.now();
 
-function getMoveInput(): { x: number; z: number } {
-  let x = 0;
-  let z = 0;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) z -= 1;
-  if (keys.has('KeyS') || keys.has('ArrowDown')) z += 1;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
-  if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
-  const len = Math.hypot(x, z);
-  return len > 0 ? { x: x / len, z: z / len } : { x: 0, z: 0 };
-}
-
 function tick(now: number): void {
   const frameDt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
   accumulator += frameDt;
 
-  const moveInput = getMoveInput();
+  const moveInput = getCameraRelativeMove();
+  const lockedTarget = getLockedTarget(0);
 
   while (accumulator >= FIXED_DT) {
-    const events = world.step(FIXED_DT, moveInput, raycaster.aimTarget);
+    const events = world.step(FIXED_DT, moveInput, lockedTarget, rightMouseHeld);
     for (const ev of events) {
       vfx.handleEvent(ev, sceneMgr.theme);
       sfx.handleEvent(ev, () => bgm.duck());
@@ -235,8 +267,10 @@ function tick(now: number): void {
         sceneMgr.addImpactKick(ev.dir, ev.comboCount, ev.isHeavy);
       } else if (ev.type === 'clash') {
         sceneMgr.addClashShake(0.55);
+      } else if (ev.type === 'guard_block') {
+        sceneMgr.addClashShake(ev.broken ? 0.72 : 0.25);
       } else if (ev.type === 'reaction' && ev.kind === 'conduct') {
-        sceneMgr.addClashShake(0.65);
+        sceneMgr.addClashShake(0.68);
       }
     }
     accumulator -= FIXED_DT;
@@ -244,24 +278,36 @@ function tick(now: number): void {
 
   const player = world.getPlayer();
   const enemy = world.getEnemy();
+  const hasActiveZone =
+    world.entities.some((e) => e.cast?.skill.delivery === 'zone') || world.surfaces.length > 0;
 
-  // Camera & VFX keep updating smoothly even during 2-frame Hitstop so impacts feel weighty, not laggy!
-  sceneMgr.updateCamera(
-    frameDt,
-    player.pos,
-    raycaster.aimTarget,
-    crafter.isOpen,
-    world.slowMoTimer > 0
-  );
+  sceneMgr.updateStormCamera({
+    dt: frameDt,
+    playerPos: player.pos,
+    enemyPos: enemy.pos,
+    drawerOpen: crafter.isOpen,
+    isDashing: Boolean(player.dash),
+    comboCount: player.comboCount,
+    hasActiveZone,
+    isSlowMoFinisher: world.slowMoTimer > 0,
+  });
+
   vfx.update(frameDt);
-  entityRenderer.sync(frameDt, world.entities, world.spells, world.surfaces, sceneMgr.theme);
+  entityRenderer.sync(
+    frameDt,
+    world.entities,
+    world.spells,
+    world.surfaces,
+    sceneMgr.theme,
+    sceneMgr.camera.position
+  );
 
   const previewSkill = crafter.getPreviewSkill();
   telegraphRenderer.sync(
     world.entities,
     sceneMgr.theme,
     previewSkill
-      ? { skill: previewSkill, origin: player.pos, target: raycaster.aimTarget }
+      ? { skill: previewSkill, origin: player.pos, target: lockedTarget }
       : null
   );
 

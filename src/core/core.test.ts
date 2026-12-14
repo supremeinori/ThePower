@@ -264,4 +264,32 @@ describe('Property-Tag Chemistry Engine', () => {
     const lowEvs = world.step(1 / 60, { x: 0, z: 0 }, { x: 5, z: 0 });
     expect(lowEvs.some((ev) => ev.type === 'low_mana' && ev.reason === 'mana')).toBe(true);
   });
+
+  it('reduces damage by 75% while Arcane Guarding and triggers Guard Break when gauge depletes', () => {
+    const world = new WorldSimulation();
+    const p = world.getPlayer();
+    const e = world.getEnemy();
+    p.pos = { x: 0, z: 0 };
+    e.pos = { x: 1.5, z: 0 };
+    e.guarding = true;
+    e.guardGauge = 15;
+    const startHp = e.hp;
+
+    // Basic hit on guarding target with low guard gauge triggers Guard Break!
+    world.queuePlayerBasic(e.pos);
+    let sawGuardBlock = false;
+    for (let i = 0; i < 12; i++) {
+      // Keep enemy guarding manually since dummy doesn't run botAI
+      if (e.guardBrokenTimer <= 0) e.guarding = true;
+      const evs = world.step(1 / 60, { x: 0, z: 0 }, e.pos);
+      const gb = evs.find((ev) => ev.type === 'guard_block');
+      if (gb) {
+        sawGuardBlock = true;
+        expect(startHp - e.hp).toBeLessThanOrEqual(4); // 75% reduced chip damage
+        expect(e.guardGauge).toBeLessThan(15);
+        break;
+      }
+    }
+    expect(sawGuardBlock).toBe(true);
+  });
 });

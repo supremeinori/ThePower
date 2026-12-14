@@ -71,10 +71,16 @@ export class VfxSystem {
         10,
         9.5
       );
+    } else if (ev.type === 'guard_block') {
+      const col = ev.broken ? 0xff4444 : theme.playerAccentHex;
+      this.spawnShockRing(ev.pos, col, ev.broken ? 2.8 : 1.7, ev.broken ? 0.32 : 0.2);
+      this.spawnDirectionalSparks(ev.pos, { x: 1, z: 0 }, col, ev.broken ? 16 : 8, ev.broken ? 11 : 7, true);
     } else if (ev.type === 'reaction') {
       if (ev.kind === 'conduct') {
         const col = theme.elementColors.lightning;
         this.spawnShockRing(ev.pos, col, ev.radius + 1.1, 0.35);
+        // Dramatic sky-to-ground vertical lightning strike visible in Third-Person!
+        this.spawnSkyLightningStrike(ev.pos, col);
         if (ev.chainPoints && ev.chainPoints.length >= 2) {
           for (let i = 0; i < ev.chainPoints.length - 1; i++) {
             this.spawnLightningArc(ev.chainPoints[i], ev.chainPoints[i + 1], col);
@@ -164,6 +170,27 @@ export class VfxSystem {
     this.scene.add(mesh);
 
     this.slashes.push({ mesh, ttl: 0.14, maxTtl: 0.14, startScale: 0.85 });
+  }
+
+  private spawnSkyLightningStrike(pos: Vec2, colorHex: number): void {
+    const segs = 10;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const jitter = i === 0 || i === segs ? 0 : 0.55;
+      pts.push(
+        new THREE.Vector3(
+          pos.x + (Math.random() - 0.5) * jitter,
+          14 * (1 - t) + 0.1,
+          pos.z + (Math.random() - 0.5) * jitter
+        )
+      );
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 1 });
+    const line = new THREE.Line(geo, mat);
+    this.scene.add(line);
+    this.bolts.push({ line, ttl: 0.3, maxTtl: 0.3 });
   }
 
   private spawnLightningArc(a: Vec2, b: Vec2, colorHex: number): void {

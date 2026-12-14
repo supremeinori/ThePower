@@ -10,7 +10,10 @@ interface WizardRig {
   manaArc: THREE.Mesh;
   cdPips: THREE.Mesh[];
   statusRing: THREE.Mesh;
+  staffGroup: THREE.Group;
   staffOrb: THREE.Mesh;
+  guardDome: THREE.Mesh;
+  lockReticle: THREE.Mesh;
 }
 
 interface SpellRig {
@@ -46,11 +49,12 @@ export class EntityRenderer {
     entities: Entity[],
     activeSpells: ActiveSpell[],
     activeSurfaces: SurfaceObject[],
-    theme: VisualTheme
+    theme: VisualTheme,
+    cameraPos?: THREE.Vector3
   ): void {
     this.time += dt;
     this.syncEntities(entities, theme);
-    this.syncSpells(activeSpells, theme);
+    this.syncSpells(activeSpells, theme, cameraPos);
     this.syncSurfaces(activeSurfaces, theme);
   }
 
@@ -100,10 +104,39 @@ export class EntityRenderer {
       }
 
       if (ent.flinchTimer > 0) {
-        const tilt = (ent.flinchTimer / 0.14) * 0.24;
+        const tilt = (ent.flinchTimer / 0.14) * 0.28;
         rig.bodyGroup.rotation.x = -tilt;
       } else {
-        rig.bodyGroup.rotation.x = ent.dash ? 0.22 : 0;
+        rig.bodyGroup.rotation.x = ent.dash ? 0.34 : speed > 1.2 ? 0.14 : 0;
+      }
+
+      // Dynamic staff swing & torso twist during Basic Attack 3-hit combo!
+      if (ent.basic) {
+        const p = Math.min(1, ent.basic.elapsed / Math.max(0.01, ent.basic.total));
+        const swingDir = ent.basic.comboStep === 1 ? -1 : 1;
+        rig.staffGroup.rotation.y = Math.sin(p * Math.PI) * 1.45 * swingDir;
+        rig.staffGroup.rotation.x = Math.sin(p * Math.PI) * 0.65;
+      } else {
+        rig.staffGroup.rotation.y *= 0.78;
+        rig.staffGroup.rotation.x *= 0.78;
+      }
+
+      // Arcane Guard hexagonal barrier dome (color shifts to crimson when guard < 30%)
+      rig.guardDome.visible = ent.guarding;
+      if (ent.guarding) {
+        rig.guardDome.rotation.y = this.time * 1.6;
+        const gMat = rig.guardDome.material as THREE.MeshBasicMaterial;
+        const lowGuard = ent.guardGauge < 32;
+        gMat.color.setHex(lowGuard ? 0xff4d4d : ent.team === 'player' ? theme.playerAccentHex : 0xff7878);
+        gMat.opacity = lowGuard ? 0.32 + Math.sin(this.time * 24) * 0.14 : 0.28;
+      }
+
+      // Storm Lock-On Reticle rotating above enemy chest
+      if (ent.team === 'enemy') {
+        rig.lockReticle.visible = true;
+        rig.lockReticle.rotation.z = this.time * 2.2;
+      } else {
+        rig.lockReticle.visible = false;
       }
 
       // 2-Frame Pure White Hit-Flash!
@@ -243,19 +276,52 @@ export class EntityRenderer {
     visor.position.set(0, 1.56, 0.22);
     bodyGroup.add(visor);
 
-    // Staff on right hand + floating arcane orb
+    // Staff on right hand + floating arcane orb inside pivot group for swing animation
+    const staffGroup = new THREE.Group();
+    bodyGroup.add(staffGroup);
+
     const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.55, 6), staffMat);
     staff.position.set(0.48, 0.85, 0.25);
     staff.rotation.x = 0.18;
-    bodyGroup.add(staff);
+    staffGroup.add(staff);
     bodyMeshes.push({ mesh: staff, baseMat: staffMat });
 
     const staffOrb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.15, 0),
+      new THREE.OctahedronGeometry(0.16, 0),
       new THREE.MeshBasicMaterial({ color: accentHex })
     );
     staffOrb.position.set(0.48, 1.65, 0.4);
-    bodyGroup.add(staffOrb);
+    staffGroup.add(staffOrb);
+
+    // Arcane Guard 3D hexagonal barrier dome
+    const guardDome = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.18, 1),
+      new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.28,
+        wireframe: true,
+        depthWrite: false,
+      })
+    );
+    guardDome.position.y = 1.05;
+    guardDome.visible = false;
+    root.add(guardDome);
+
+    // Storm Lock-On diamond reticle around enemy torso
+    const lockReticle = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.5, 4),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd36e,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthTest: false,
+      })
+    );
+    lockReticle.position.y = 1.25;
+    lockReticle.visible = !isPlayer;
+    root.add(lockReticle);
 
     // Ground identity ring (Priority 1 readability layer)
     const footRing = new THREE.Mesh(
@@ -310,10 +376,26 @@ export class EntityRenderer {
     root.add(statusRing);
 
     this.scene.add(root);
-    return { root, bodyGroup, bodyMeshes, footRing, manaArc, cdPips, statusRing, staffOrb };
+    return {
+      root,
+      bodyGroup,
+      bodyMeshes,
+      footRing,
+      manaArc,
+      cdPips,
+      statusRing,
+      staffGroup,
+      staffOrb,
+      guardDome,
+      lockReticle,
+    };
   }
 
-  private syncSpells(activeSpells: ActiveSpell[], theme: VisualTheme): void {
+  private syncSpells(
+    activeSpells: ActiveSpell[],
+    theme: VisualTheme,
+    cameraPos?: THREE.Vector3
+  ): void {
     const aliveIds = new Set<string>();
 
     for (const sp of activeSpells) {
@@ -327,15 +409,27 @@ export class EntityRenderer {
       if (sp.kind === 'wall') {
         rig.mesh.position.set(sp.pos.x, 0, sp.pos.z);
         rig.mesh.rotation.y = Math.atan2(sp.dir.x, sp.dir.z);
-        // Smooth rise-up animation when wall spawns
         const age = sp.maxTtl - sp.ttl;
         const rise = Math.min(1, age / 0.14);
         const fadeOut = sp.ttl < 0.35 ? sp.ttl / 0.35 : 1;
         rig.mesh.scale.set(1, Math.max(0.08, rise * fadeOut), 1);
+
+        // Anti-occlusion: fade towering wall semi-transparent when very close to camera lens!
+        if (cameraPos) {
+          const camD = Math.hypot(cameraPos.x - sp.pos.x, cameraPos.z - sp.pos.z);
+          const nearCam = camD < 4.2;
+          rig.mesh.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              const m = obj.material as THREE.MeshStandardMaterial;
+              m.transparent = nearCam || sp.element === 'water' || sp.element === 'wind' || sp.element === 'fire';
+              m.opacity = nearCam ? 0.32 : sp.element === 'earth' || sp.element === 'ice' ? 0.96 : 0.68;
+            }
+          });
+        }
       } else {
-        rig.mesh.position.set(sp.pos.x, 0.95, sp.pos.z);
-        rig.mesh.rotation.y += 0.16;
-        rig.mesh.rotation.x += 0.09;
+        rig.mesh.position.set(sp.pos.x, 1.05, sp.pos.z);
+        rig.mesh.rotation.y += 0.18;
+        rig.mesh.rotation.x += 0.1;
         const sc = Math.max(0.45, sp.radius / 0.42);
         rig.mesh.scale.setScalar(sc);
       }
@@ -364,12 +458,12 @@ export class EntityRenderer {
         emissiveIntensity: 0.45,
       });
 
-      // Composed stone/elemental wall pillars across wall width
+      // Storm-scale towering stone/elemental wall pillars (2.6m - 3.2m tall, Doton style!)
       const pillars = 5;
       const segW = sp.width / pillars;
       for (let i = 0; i < pillars; i++) {
-        const h = 1.65 + (i % 2 === 0 ? 0.45 : 0.15);
-        const block = new THREE.Mesh(new THREE.BoxGeometry(segW * 0.94, h, 0.68), mat);
+        const h = 2.65 + (i % 2 === 0 ? 0.58 : 0.18);
+        const block = new THREE.Mesh(new THREE.BoxGeometry(segW * 0.94, h, 0.72), mat);
         block.position.set(-sp.width * 0.5 + segW * (i + 0.5), h * 0.5, 0);
         block.castShadow = true;
         block.receiveShadow = true;
@@ -491,28 +585,28 @@ export class EntityRenderer {
     rim.position.y = 0.005;
     group.add(rim);
 
-    // 3D volumetric touch for Steam clouds, Fire flames, or Ice crystals
+    // 3D volumetric height for Storm Third-Person Steam (Kirigakure 2.5m mist!) and Fire flames
     const puffs = new THREE.Group();
     if (surf.kind === 'steam') {
       const mat = new THREE.MeshStandardMaterial({
         color: 0xe6eff5,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.64,
         roughness: 1,
         depthWrite: false,
       });
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2;
-        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 1), mat);
-        puff.position.set(Math.cos(ang) * 0.72, 0.8 + (i % 2) * 0.45, Math.sin(ang) * 0.72);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), mat);
+        puff.position.set(Math.cos(ang) * 0.78, 1.15 + (i % 3) * 0.6, Math.sin(ang) * 0.78);
         puffs.add(puff);
       }
     } else if (surf.kind === 'fire') {
-      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.75 });
-      for (let i = 0; i < 5; i++) {
-        const ang = (i / 5) * Math.PI * 2;
-        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.8, 5), mat);
-        flame.position.set(Math.cos(ang) * 0.85, 0.4, Math.sin(ang) * 0.85);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.78 });
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.35, 5), mat);
+        flame.position.set(Math.cos(ang) * 0.85, 0.68, Math.sin(ang) * 0.85);
         puffs.add(flame);
       }
     }

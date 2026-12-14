@@ -1,6 +1,6 @@
 # ThePower — Arcane Chemistry Duel Prototype
 
-Prototipe browser game duel penyihir 1v1 berbasis **Three.js (3D Angled Top-Down)** dengan **Headless 2D XZ Simulation**, **Property-Tag Chemistry Engine** (6 elemen), dan **Sandbox Skill Crafter** (1 Selectable Basic Attack + 3 Custom Skills berbasis rumus Mana matematis).
+Prototipe browser game duel penyihir 1v1 bergaya **Third-Person 3D Arena Fighter (*Naruto: Ultimate Ninja Storm*)** berbasis **Three.js** dengan **Headless 2D XZ Simulation**, **Property-Tag Chemistry Engine** (6 elemen), dan **Sandbox Skill Crafter** (1 Selectable Basic Attack + 3 Custom Skills berbasis rumus Mana matematis).
 
 ## Menjalankan Secara Lokal
 
@@ -18,13 +18,14 @@ npm test
 npm run build
 ```
 
-## Kontrol Utama
+## Kontrol Utama (Third-Person Lock-On)
 
-- `W A S D` / Panah: Gerak karakter
-- **`Space`**: **Arcane Dash** (`2 MP / dash`, tanpa cooldown, *invulnerability frames* `0.17s` + bisa membatalkan *recovery* Basic Attack / *cast*)
-- **Mouse**: Bidik (raycast langsung ke lantai arena 3D)
-- **Klik Kiri (`LMB`)**: Basic Attack pilihan (`0 Mana`, memulihkan `+4` s/d `+6 Mana` setiap hit & menaikkan Hit Combo)
-- `Q` / `E` / `X`: Cast 3 Custom Skill (Skill 1 = `Q`, Skill 2 = `E`, Skill 3 = `X`)
+- `W` / `S`: Maju mendekati lawan / mundur menjauhi lawan (relatif ke kamera Lock-On)
+- `A` / `D`: *Circular Strafe* melingkar mengelilingi lawan
+- **`Space`**: **Arcane Dash** (`2 MP / dash`, tanpa cooldown, *i-frames* `0.17s`): `W`/netral untuk **Rush Dash** ke lawan, `A/D/S` untuk **Ninja Side-Step / Back-Dash**
+- **Klik Kiri (`LMB`)**: Basic Attack pilihan (`0 MP`, *soft homing lunge* melee, memulihkan `+4` s/d `+6 MP` tiap hit & menaikkan Hit Combo)
+- **Tahan Klik Kanan (`RMB`)**: **Arcane Guard** (menahan 75% damage; bisa pecah / **Guard Break** bila Guard Gauge habis atau kena Heavy Skill / Petir)
+- `Q` / `E` / `X`: Cast 3 Custom Skill (auto lock-on ke lawan)
 - `Tab` / `Esc`: Buka / tutup **Live Split-Screen Skill Crafter**
 - `1–6` *(Playground Mode)*: Element Lab cepat untuk menguji 6 elemen (`Air`, `Api`, `Tanah`, `Angin`, `Es`, `Petir`)
 

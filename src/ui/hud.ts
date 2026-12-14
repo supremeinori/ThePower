@@ -42,15 +42,18 @@ export class HudView {
   private playerHpText!: HTMLElement;
   private playerManaFill!: HTMLElement;
   private playerManaText!: HTMLElement;
+  private playerGuardFill!: HTMLElement;
   private playerStatuses!: HTMLElement;
   private enemyNameEl!: HTMLElement;
   private enemyHpFill!: HTMLElement;
   private enemyHpText!: HTMLElement;
+  private enemyGuardFill!: HTMLElement;
   private enemyStatuses!: HTMLElement;
   private comboBox!: HTMLElement;
   private comboNum!: HTMLElement;
   private skillCards: HTMLElement[] = [];
   private basicCard!: HTMLElement;
+  private guardCard!: HTMLElement;
   private dashCard!: HTMLElement;
   private labStrip!: HTMLElement;
   private duelScoreEl!: HTMLElement;
@@ -71,29 +74,58 @@ export class HudView {
 
   private mount(): void {
     this.root.innerHTML = `
-      <header class="top-bar">
-        <div class="brand-group">
-          <span class="brand-title">THEPOWER</span>
-          <div class="segmented" role="group" aria-label="Mode Permainan">
-            <button type="button" class="seg-btn active" id="btn-mode-playground">Playground</button>
-            <button type="button" class="seg-btn" id="btn-mode-duel">1v1 Duel</button>
+      <div>
+        <header class="top-bar">
+          <div class="brand-group">
+            <span class="brand-title">THEPOWER</span>
+            <div class="segmented" role="group" aria-label="Mode Permainan">
+              <button type="button" class="seg-btn active" id="btn-mode-playground">Playground</button>
+              <button type="button" class="seg-btn" id="btn-mode-duel">1v1 Duel</button>
+            </div>
+          </div>
+
+          <div class="duel-score" id="duel-score" style="display:none">
+            <span>Archmage <strong class="score-num" id="score-p">0</strong></span>
+            <span>Ronde <strong id="score-r">1</strong> (Bo3)</span>
+            <span><strong class="score-num" id="score-e">0</strong> Rival</span>
+          </div>
+
+          <div class="top-actions">
+            <button type="button" class="hud-btn primary" id="btn-crafter">Skill Crafter [Tab]</button>
+            <button type="button" class="hud-btn" id="btn-dummy-fire">Dummy Counter-Fire: OFF</button>
+            <button type="button" class="hud-btn" id="btn-clear">Reset Arena</button>
+            <button type="button" class="hud-btn" id="btn-theme">Tema: Classic Arcane</button>
+            <button type="button" class="hud-btn" id="btn-mute">Audio: ON</button>
+          </div>
+        </header>
+
+        <div class="fighter-bars">
+          <div class="fighter-panel">
+            <div class="unit-head">
+              <span>Archmage (Kamu)</span>
+              <span class="unit-val" id="p-hp-val">220 / 220</span>
+            </div>
+            <div class="bar-track hp-thick"><div class="bar-fill hp-player" id="p-hp-fill" style="width:100%"></div></div>
+            <div class="unit-head" style="margin-top:3px">
+              <span>Mana</span>
+              <span class="unit-val" id="p-mana-val">100 / 100</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill mana" id="p-mana-fill" style="width:100%"></div></div>
+            <div class="bar-track guard-slim" title="Guard Gauge"><div class="bar-fill guard" id="p-guard-fill" style="width:100%"></div></div>
+            <div class="status-row" id="p-statuses"></div>
+          </div>
+
+          <div class="fighter-panel enemy-side">
+            <div class="unit-head">
+              <span id="e-name">Training Dummy</span>
+              <span class="unit-val" id="e-hp-val">DMG: 0</span>
+            </div>
+            <div class="bar-track hp-thick"><div class="bar-fill hp-enemy" id="e-hp-fill" style="width:100%"></div></div>
+            <div class="bar-track guard-slim" style="margin-top:6px" title="Enemy Guard Gauge"><div class="bar-fill guard" id="e-guard-fill" style="width:100%"></div></div>
+            <div class="status-row" id="e-statuses"></div>
           </div>
         </div>
-
-        <div class="duel-score" id="duel-score" style="display:none">
-          <span>Archmage <strong class="score-num" id="score-p">0</strong></span>
-          <span>Ronde <strong id="score-r">1</strong> (Bo3)</span>
-          <span><strong class="score-num" id="score-e">0</strong> Rival</span>
-        </div>
-
-        <div class="top-actions">
-          <button type="button" class="hud-btn primary" id="btn-crafter">Skill Crafter [Tab]</button>
-          <button type="button" class="hud-btn" id="btn-dummy-fire">Dummy Counter-Fire: OFF</button>
-          <button type="button" class="hud-btn" id="btn-clear">Reset Arena</button>
-          <button type="button" class="hud-btn" id="btn-theme">Tema: Classic Arcane</button>
-          <button type="button" class="hud-btn" id="btn-mute">Audio: ON</button>
-        </div>
-      </header>
+      </div>
 
       <div class="combo-box" id="combo-box">
         <div class="combo-num" id="combo-num">0</div>
@@ -112,69 +144,52 @@ export class HudView {
           ).join('')}
         </div>
 
-        <div class="combat-row">
-          <div class="unit-card">
-            <div class="unit-head">
-              <span>Archmage (Kamu)</span>
-              <span class="unit-val" id="p-hp-val">220 / 220</span>
+        <div class="skill-bar" id="skill-bar">
+          <button type="button" class="skill-card basic-card" id="card-basic">
+            <div class="skill-top">
+              <span class="key-cap">LMB</span>
+              <span class="mana-tag gain">+5 MP</span>
             </div>
-            <div class="bar-track"><div class="bar-fill hp-player" id="p-hp-fill" style="width:100%"></div></div>
-            <div class="unit-head" style="margin-top:4px">
-              <span>Mana</span>
-              <span class="unit-val" id="p-mana-val">100 / 100</span>
+            <div class="skill-name" id="basic-name">Arcane Slash</div>
+            <div class="skill-sub">Basic Attack</div>
+          </button>
+          <button type="button" class="skill-card basic-card" id="card-guard" title="Tahan Klik Kanan untuk bertahan">
+            <div class="skill-top">
+              <span class="key-cap">RMB</span>
+              <span class="mana-tag" style="color:#e5b85c">HOLD</span>
             </div>
-            <div class="bar-track"><div class="bar-fill mana" id="p-mana-fill" style="width:100%"></div></div>
-            <div class="status-row" id="p-statuses"></div>
-          </div>
-
-          <div class="skill-bar" id="skill-bar">
-            <button type="button" class="skill-card basic-card" id="card-basic">
+            <div class="skill-name">Arcane Guard</div>
+            <div class="skill-sub">Block 75% DMG</div>
+          </button>
+          <button type="button" class="skill-card basic-card" id="card-dash">
+            <div class="skill-top">
+              <span class="key-cap">SPACE</span>
+              <span class="mana-tag">2 MP</span>
+            </div>
+            <div class="skill-name">Arcane Dash</div>
+            <div class="skill-sub">Rush / Evade</div>
+          </button>
+          ${[0, 1, 2]
+            .map(
+              (i) => `
+            <button type="button" class="skill-card" id="card-skill-${i}">
               <div class="skill-top">
-                <span class="key-cap">LMB</span>
-                <span class="mana-tag gain">+5 Mana</span>
+                <span class="key-cap">${SKILL_KEYS[i]}</span>
+                <span class="mana-tag" id="sk-mana-${i}">20 MP</span>
               </div>
-              <div class="skill-name" id="basic-name">Arcane Slash</div>
-              <div class="skill-sub">Basic Attack</div>
-            </button>
-            <button type="button" class="skill-card basic-card" id="card-dash">
-              <div class="skill-top">
-                <span class="key-cap">SPACE</span>
-                <span class="mana-tag">2 MP</span>
+              <div class="skill-name" id="sk-name-${i}">Skill ${i + 1}</div>
+              <div class="skill-sub">
+                <span class="elem-dot" id="sk-dot-${i}"></span>
+                <span id="sk-sub-${i}">Projectile</span>
               </div>
-              <div class="skill-name">Arcane Dash</div>
-              <div class="skill-sub">No CD | I-Frame</div>
-            </button>
-            ${[0, 1, 2]
-              .map(
-                (i) => `
-              <button type="button" class="skill-card" id="card-skill-${i}">
-                <div class="skill-top">
-                  <span class="key-cap">${SKILL_KEYS[i]}</span>
-                  <span class="mana-tag" id="sk-mana-${i}">20 MP</span>
-                </div>
-                <div class="skill-name" id="sk-name-${i}">Skill ${i + 1}</div>
-                <div class="skill-sub">
-                  <span class="elem-dot" id="sk-dot-${i}"></span>
-                  <span id="sk-sub-${i}">Projectile</span>
-                </div>
-                <div class="cd-mask" id="sk-cd-${i}" style="display:none"></div>
-              </button>`
-              )
-              .join('')}
-          </div>
-
-          <div class="unit-card">
-            <div class="unit-head">
-              <span id="e-name">Training Dummy</span>
-              <span class="unit-val" id="e-hp-val">9999</span>
-            </div>
-            <div class="bar-track"><div class="bar-fill hp-enemy" id="e-hp-fill" style="width:100%"></div></div>
-            <div class="status-row" id="e-statuses" style="margin-top:6px"></div>
-          </div>
+              <div class="cd-mask" id="sk-cd-${i}" style="display:none"></div>
+            </button>`
+            )
+            .join('')}
         </div>
 
         <div class="controls-hint">
-          WASD Gerak | Space Dash | Klik Kiri Basic Attack | Q / E / X Custom Skill | Tab Skill Crafter | 1-6 Uji 6 Elemen
+          WASD Gerak (Lock-On) | Space Rush/Evade Dash (2 MP) | Klik Kiri Combo | Tahan Klik Kanan Guard | Q / E / X Custom Skill | Tab Crafter
         </div>
       </section>
     `;
@@ -183,14 +198,17 @@ export class HudView {
     this.playerHpText = this.root.querySelector('#p-hp-val')!;
     this.playerManaFill = this.root.querySelector('#p-mana-fill')!;
     this.playerManaText = this.root.querySelector('#p-mana-val')!;
+    this.playerGuardFill = this.root.querySelector('#p-guard-fill')!;
     this.playerStatuses = this.root.querySelector('#p-statuses')!;
     this.enemyNameEl = this.root.querySelector('#e-name')!;
     this.enemyHpFill = this.root.querySelector('#e-hp-fill')!;
     this.enemyHpText = this.root.querySelector('#e-hp-val')!;
+    this.enemyGuardFill = this.root.querySelector('#e-guard-fill')!;
     this.enemyStatuses = this.root.querySelector('#e-statuses')!;
     this.comboBox = this.root.querySelector('#combo-box')!;
     this.comboNum = this.root.querySelector('#combo-num')!;
     this.basicCard = this.root.querySelector('#card-basic')!;
+    this.guardCard = this.root.querySelector('#card-guard')!;
     this.dashCard = this.root.querySelector('#card-dash')!;
     this.skillCards = [0, 1, 2].map((i) => this.root.querySelector(`#card-skill-${i}`)!);
     this.labStrip = this.root.querySelector('#lab-strip')!;
@@ -267,6 +285,10 @@ export class HudView {
     const pManaPct = Math.max(0, (player.mana / player.maxMana) * 100);
     this.playerManaFill.style.width = `${pManaPct}%`;
     this.playerManaText.textContent = `${Math.floor(player.mana)} / ${player.maxMana}`;
+
+    const pGuardPct = Math.max(0, (player.guardGauge / player.maxGuard) * 100);
+    this.playerGuardFill.style.width = `${pGuardPct}%`;
+    this.playerGuardFill.classList.toggle('low', player.guardGauge < 32 || player.guardBrokenTimer > 0);
     this.renderStatuses(this.playerStatuses, player);
 
     // Enemy stats
@@ -277,12 +299,17 @@ export class HudView {
       enemy.kind === 'dummy'
         ? `DMG: ${Math.max(0, Math.round(enemy.maxHp - enemy.hp))}`
         : `${Math.ceil(enemy.hp)} / ${enemy.maxHp}`;
+    const eGuardPct = Math.max(0, (enemy.guardGauge / enemy.maxGuard) * 100);
+    this.enemyGuardFill.style.width = `${eGuardPct}%`;
+    this.enemyGuardFill.classList.toggle('low', enemy.guardGauge < 32 || enemy.guardBrokenTimer > 0);
     this.renderStatuses(this.enemyStatuses, enemy);
 
-    // Basic Attack Card & Spacebar Dash Card
+    // Basic Attack, Guard & Spacebar Dash Cards
     const basicSpec = BASIC_ATTACKS[player.loadout.basicAttack];
     this.basicCard.querySelector('#basic-name')!.textContent = basicSpec.name;
     this.basicCard.querySelector('.mana-tag')!.textContent = `+${basicSpec.manaOnHit} MP`;
+    this.guardCard.classList.toggle('guard-active', player.guarding);
+    this.guardCard.classList.toggle('insufficient', player.guardBrokenTimer > 0);
 
     this.dashCard.classList.toggle('insufficient', player.mana < 2);
 
@@ -358,6 +385,15 @@ export class HudView {
           ? 'SPELL CANCEL!'
           : `CLASH WIN (+${ev.remainingPower} MP)`;
       this.addFloat(text, p.x, p.y, 'reaction');
+    } else if (ev.type === 'guard_block') {
+      const p = project(ev.pos, 2.0);
+      if (!p.visible) return;
+      this.addFloat(
+        ev.broken ? 'GUARD BREAK!' : 'GUARD!',
+        p.x,
+        p.y,
+        ev.broken ? 'warn' : 'reaction'
+      );
     } else if (ev.type === 'low_mana') {
       const p = project(ev.pos, 2.3);
       if (p.visible) {

@@ -217,7 +217,7 @@ export class WorldSimulation {
     this.playerInputBuffer.pushEvade(this.simTime, dir);
   }
 
-  step(rawDt: number, playerMoveInput: Vec2, playerAimTarget: Vec2): CombatEvent[] {
+  step(rawDt: number, playerMoveInput: Vec2, playerAimTarget: Vec2, playerGuarding = false): CombatEvent[] {
     this.events = [];
 
     // Hitstop freezes simulation while keeping visual camera/particles alive in render loop
@@ -261,7 +261,17 @@ export class WorldSimulation {
     const player = this.getPlayer();
     const enemy = this.getEnemy();
 
-    // Face cursor smoothly when idle
+    // Arcane Guard (RMB): active when holding guard and not locked in another action
+    player.guarding =
+      playerGuarding &&
+      !player.cast &&
+      !player.basic &&
+      !player.dash &&
+      player.guardBrokenTimer <= 0 &&
+      player.guardGauge > 2 &&
+      player.statuses.shocked <= 0;
+
+    // Face locked target smoothly when idle or guarding
     if (!player.cast && !player.basic && !player.dash) {
       const aimDir = { x: playerAimTarget.x - player.pos.x, z: playerAimTarget.z - player.pos.z };
       if (Math.hypot(aimDir.x, aimDir.z) > 0.15) {
@@ -278,16 +288,26 @@ export class WorldSimulation {
     // Enemy behavior
     if (enemy.kind === 'bot') {
       const decision = this.botAI.update(dt, enemy, player, this.spells, this.surfaces);
+      enemy.guarding =
+        decision.guard &&
+        !enemy.cast &&
+        !enemy.basic &&
+        !enemy.dash &&
+        enemy.guardBrokenTimer <= 0 &&
+        enemy.guardGauge > 2 &&
+        enemy.statuses.shocked <= 0;
       if (!enemy.cast && !enemy.basic && !enemy.dash) {
         enemy.facing = normalize({
           x: decision.aimTarget.x - enemy.pos.x,
           z: decision.aimTarget.z - enemy.pos.z,
         });
       }
-      if (decision.castSlot !== null) {
-        this.tryStartSkill(enemy, decision.castSlot, decision.aimTarget);
-      } else if (decision.basicAttack) {
-        this.tryStartBasic(enemy, decision.aimTarget);
+      if (!enemy.guarding) {
+        if (decision.castSlot !== null) {
+          this.tryStartSkill(enemy, decision.castSlot, decision.aimTarget);
+        } else if (decision.basicAttack) {
+          this.tryStartBasic(enemy, decision.aimTarget);
+        }
       }
       this.updateEntityMovement(enemy, decision.moveDir, dt);
     } else if (enemy.kind === 'dummy') {
@@ -370,12 +390,13 @@ export class WorldSimulation {
     if (!buffered) return;
 
     if (buffered.kind === 'evade') {
-      if (!player.dash && player.statuses.shocked <= 0) {
+      if (!player.dash && player.statuses.shocked <= 0 && player.guardBrokenTimer <= 0) {
         if (player.mana >= EVADE_DASH_MANA_COST) {
-          // Spacebar Evade Dash has no cooldown, costs 2 Mana, and cancels basic/cast for snappy dodge feel
+          // Spacebar Evade Dash has no cooldown, costs 2 Mana, and cancels basic/cast/guard for snappy dodge feel
           player.mana = Math.max(0, player.mana - EVADE_DASH_MANA_COST);
           player.basic = null;
           player.cast = null;
+          player.guarding = false;
           this.startEvadeDash(player, buffered.dir);
         } else {
           this.events.push({ type: 'low_mana', entityId: player.id, pos: { ...player.pos }, reason: 'mana' });
@@ -398,7 +419,8 @@ export class WorldSimulation {
       if (canDashCancel) {
         player.basic = null;
       }
-      if (!player.cast && !player.basic && !player.dash && player.statuses.shocked <= 0) {
+      if (!player.cast && !player.basic && !player.dash && player.statuses.shocked <= 0 && player.guardBrokenTimer <= 0) {
+        player.guarding = false;
         this.tryStartSkill(player, buffered.slot, buffered.target);
         this.playerInputBuffer.consume();
       }
@@ -408,8 +430,10 @@ export class WorldSimulation {
         !player.basic &&
         !player.dash &&
         player.basicCooldown <= 0 &&
-        player.statuses.shocked <= 0
+        player.statuses.shocked <= 0 &&
+        player.guardBrokenTimer <= 0
       ) {
+        player.guarding = false;
         this.tryStartBasic(player, buffered.target);
         this.playerInputBuffer.consume();
       }
@@ -448,6 +472,17 @@ export class WorldSimulation {
     const spec = BASIC_ATTACKS[entity.loadout.basicAttack];
     const dir = normalize({ x: target.x - entity.pos.x, z: target.z - entity.pos.z });
     entity.facing = dir;
+
+    // Storm-style Soft Homing Lunge: melee attacks step smoothly forward toward locked target!
+    if (spec.kind === 'melee_arc') {
+      const d = dist(entity.pos, target);
+      if (d > 1.35 && d <= 5.4) {
+        const lungeSpeed = Math.min(11.5, (d - 1.0) * 3.6);
+        entity.vel.x += dir.x * lungeSpeed;
+        entity.vel.z += dir.z * lungeSpeed;
+      }
+    }
+
     entity.basic = {
       attackId: spec.id,
       elapsed: 0,
@@ -515,12 +550,13 @@ export class WorldSimulation {
       entity.pos.x += entity.dash.dir.x * entity.dash.speed * dt;
       entity.pos.z += entity.dash.dir.z * entity.dash.speed * dt;
     } else {
-      let speed = 6.6;
+      let speed = 6.8;
+      if (entity.guarding) speed *= 0.28;
       if (entity.cast) speed *= 0.35;
       if (entity.basic) speed *= 0.55;
       if (onMud) speed *= 0.52;
       if (entity.statuses.chill > 0) speed *= 0.68;
-      if (entity.statuses.shocked > 0) speed = 0;
+      if (entity.statuses.shocked > 0 || entity.guardBrokenTimer > 0) speed = 0;
 
       const hasInput = Math.hypot(inputDir.x, inputDir.z) > 0.05;
       const desiredVx = hasInput ? inputDir.x * speed : 0;
@@ -567,6 +603,10 @@ export class WorldSimulation {
     }
     if (entity.evadeCooldown > 0) entity.evadeCooldown = Math.max(0, entity.evadeCooldown - dt);
     if (entity.invulnTimer > 0) entity.invulnTimer = Math.max(0, entity.invulnTimer - dt);
+    if (entity.guardBrokenTimer > 0) entity.guardBrokenTimer = Math.max(0, entity.guardBrokenTimer - dt);
+    if (!entity.guarding && entity.guardBrokenTimer <= 0 && entity.guardGauge < entity.maxGuard) {
+      entity.guardGauge = Math.min(entity.maxGuard, entity.guardGauge + 22 * dt);
+    }
     if (entity.basicCooldown > 0) entity.basicCooldown = Math.max(0, entity.basicCooldown - dt);
     if (entity.basicComboReset > 0) {
       entity.basicComboReset -= dt;
@@ -1278,6 +1318,38 @@ export class WorldSimulation {
   }): void {
     const { target, attackerId, attackerTeam, damage, dir, element, isHeavy, isBasic, hitstopFrames } = opts;
     if (target.invulnTimer > 0) return;
+
+    // Arcane Guard (RMB): blocks 75% damage; heavy/lightning drains extra guard and triggers Guard Break!
+    if (target.guarding && target.guardBrokenTimer <= 0) {
+      const guardDrain = isHeavy || element === 'lightning' ? damage * 1.9 : damage * 0.95;
+      target.guardGauge = Math.max(0, target.guardGauge - guardDrain);
+      const chipDamage = Math.max(1, Math.round(damage * 0.25));
+      target.hp = Math.max(0, target.hp - chipDamage);
+      if (opts.knockback && opts.knockback > 0) {
+        target.vel.x += dir.x * opts.knockback * 0.35;
+        target.vel.z += dir.z * opts.knockback * 0.35;
+      }
+
+      const broken = target.guardGauge <= 0;
+      if (broken) {
+        target.guarding = false;
+        target.guardBrokenTimer = 0.78;
+        target.statuses.shocked = Math.max(target.statuses.shocked, 0.78);
+        this.hitstopFrames = Math.max(this.hitstopFrames, 4);
+      } else {
+        this.hitstopFrames = Math.max(this.hitstopFrames, 2);
+      }
+
+      this.events.push({
+        type: 'guard_block',
+        targetId: target.id,
+        pos: { ...target.pos },
+        guardRemaining: Math.round(target.guardGauge),
+        broken,
+      });
+      return;
+    }
+
     target.hp = Math.max(0, target.hp - damage);
 
     // 2-frame pure white hit flash + squash-stretch + flinch + micro-knockback
@@ -1416,6 +1488,10 @@ export class WorldSimulation {
       cooldowns: [0, 0, 0],
       evadeCooldown: 0,
       invulnTimer: 0,
+      guarding: false,
+      guardGauge: 100,
+      maxGuard: 100,
+      guardBrokenTimer: 0,
       cast: null,
       basic: null,
       basicCooldown: 0,
@@ -1444,6 +1520,9 @@ export class WorldSimulation {
     e.cooldowns = [0, 0, 0];
     e.evadeCooldown = 0;
     e.invulnTimer = 0;
+    e.guarding = false;
+    e.guardGauge = e.maxGuard;
+    e.guardBrokenTimer = 0;
     e.cast = null;
     e.basic = null;
     e.basicCooldown = 0;

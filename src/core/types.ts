@@ -115,6 +115,10 @@ export interface Entity {
   cooldowns: [number, number, number];
   evadeCooldown: number;
   invulnTimer: number;
+  guarding: boolean;
+  guardGauge: number;
+  maxGuard: number;
+  guardBrokenTimer: number;
   cast: CastState | null;
   basic: BasicAttackState | null;
   basicCooldown: number;
@@ -258,6 +262,13 @@ export type CombatEvent =
       team: Team;
       pos: Vec2;
       dir: Vec2;
+    }
+  | {
+      type: 'guard_block';
+      targetId: string;
+      pos: Vec2;
+      guardRemaining: number;
+      broken: boolean;
     }
   | {
       type: 'round_end';
