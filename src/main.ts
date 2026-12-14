@@ -125,12 +125,12 @@ const scouting = new ScoutingOverlay(scoutingEl, {
 // Keyboard & Pointer Controls
 const keys = new Set<string>();
 const LAB_KEY_MAP: Record<string, ElementId> = {
-  KeyQ: 'water',
-  KeyE: 'fire',
-  KeyR: 'earth',
-  KeyF: 'wind',
-  KeyT: 'ice',
-  KeyG: 'lightning',
+  Digit1: 'water',
+  Digit2: 'fire',
+  Digit3: 'earth',
+  Digit4: 'wind',
+  Digit5: 'ice',
+  Digit6: 'lightning',
 };
 
 function isTypingInField(ev: KeyboardEvent): boolean {
@@ -155,9 +155,9 @@ window.addEventListener('keydown', (ev) => {
   ensureAudioUnlocked();
   keys.add(ev.code);
 
-  if (ev.code === 'Digit1') world.queuePlayerSkill(0, raycaster.aimTarget);
-  if (ev.code === 'Digit2') world.queuePlayerSkill(1, raycaster.aimTarget);
-  if (ev.code === 'Digit3') world.queuePlayerSkill(2, raycaster.aimTarget);
+  if (ev.code === 'KeyQ') world.queuePlayerSkill(0, raycaster.aimTarget);
+  if (ev.code === 'KeyE') world.queuePlayerSkill(1, raycaster.aimTarget);
+  if (ev.code === 'KeyX') world.queuePlayerSkill(2, raycaster.aimTarget);
 
   if (world.match.mode === 'playground' && LAB_KEY_MAP[ev.code]) {
     world.castAdhocSkill(world.getPlayer(), makeQuickLabSkill(LAB_KEY_MAP[ev.code]), raycaster.aimTarget);

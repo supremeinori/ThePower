@@ -14,13 +14,15 @@ export interface HudCallbacks {
   onClickSkillSlot: (slot: 0 | 1 | 2) => void;
 }
 
+const SKILL_KEYS = ['Q', 'E', 'X'] as const;
+
 const LAB_KEYS: Record<ElementId, string> = {
-  water: 'Q',
-  fire: 'E',
-  earth: 'R',
-  wind: 'F',
-  ice: 'T',
-  lightning: 'G',
+  water: '1',
+  fire: '2',
+  earth: '3',
+  wind: '4',
+  ice: '5',
+  lightning: '6',
 };
 
 function hexToCss(hex: number): string {
@@ -137,7 +139,7 @@ export class HudView {
                 (i) => `
               <button type="button" class="skill-card" id="card-skill-${i}">
                 <div class="skill-top">
-                  <span class="key-cap">${i + 1}</span>
+                  <span class="key-cap">${SKILL_KEYS[i]}</span>
                   <span class="mana-tag" id="sk-mana-${i}">20 MP</span>
                 </div>
                 <div class="skill-name" id="sk-name-${i}">Skill ${i + 1}</div>
@@ -162,7 +164,7 @@ export class HudView {
         </div>
 
         <div class="controls-hint">
-          WASD Gerak | Klik Kiri Basic Attack | 1 / 2 / 3 Cast Custom Skill | Tab Buka Skill Crafter | Q E R F T G Uji 6 Elemen Cepat
+          WASD Gerak | Klik Kiri Basic Attack | Q / E / X Cast Custom Skill | Tab Buka Skill Crafter | 1-6 Uji 6 Elemen Cepat
         </div>
       </section>
     `;

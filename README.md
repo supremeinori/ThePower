@@ -23,9 +23,9 @@ npm run build
 - `W A S D` / Panah: Gerak karakter
 - **Mouse**: Bidik (raycast langsung ke lantai arena 3D)
 - **Klik Kiri (`LMB`)**: Basic Attack pilihan (`0 Mana`, memulihkan `+4` s/d `+6 Mana` setiap hit & menaikkan Hit Combo)
-- `1` / `2` / `3`: Cast 3 Custom Skill
+- `Q` / `E` / `X`: Cast 3 Custom Skill (Skill 1 = `Q`, Skill 2 = `E`, Skill 3 = `X`)
 - `Tab` / `Esc`: Buka / tutup **Live Split-Screen Skill Crafter**
-- `Q E R F T G` *(Playground Mode)*: Element Lab cepat untuk menguji 6 elemen (`Air`, `Api`, `Tanah`, `Angin`, `Es`, `Petir`)
+- `1–6` *(Playground Mode)*: Element Lab cepat untuk menguji 6 elemen (`Air`, `Api`, `Tanah`, `Angin`, `Es`, `Petir`)
 
 ## Chemistry Engine (4 Properti Fisik Universal)
 

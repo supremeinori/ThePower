@@ -121,9 +121,9 @@ export class SkillCrafterDrawer {
       </div>
       <div class="drawer-tabs" role="tablist">
         <button type="button" class="tab-btn ${this.activeTab === 'basic' ? 'active' : ''}" data-tab="basic">Basic</button>
-        <button type="button" class="tab-btn ${this.activeTab === '0' ? 'active' : ''}" data-tab="0">Skill 1</button>
-        <button type="button" class="tab-btn ${this.activeTab === '1' ? 'active' : ''}" data-tab="1">Skill 2</button>
-        <button type="button" class="tab-btn ${this.activeTab === '2' ? 'active' : ''}" data-tab="2">Skill 3</button>
+        <button type="button" class="tab-btn ${this.activeTab === '0' ? 'active' : ''}" data-tab="0">Skill Q</button>
+        <button type="button" class="tab-btn ${this.activeTab === '1' ? 'active' : ''}" data-tab="1">Skill E</button>
+        <button type="button" class="tab-btn ${this.activeTab === '2' ? 'active' : ''}" data-tab="2">Skill X</button>
         <button type="button" class="tab-btn ${this.activeTab === 'presets' ? 'active' : ''}" data-tab="presets">Preset</button>
       </div>
       <div class="drawer-body" id="drawer-body"></div>
