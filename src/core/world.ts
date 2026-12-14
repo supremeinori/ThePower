@@ -27,6 +27,7 @@ import type {
 } from './types';
 
 export const ARENA_RADIUS = 13.5;
+export const EVADE_DASH_MANA_COST = 2;
 const COMBO_WINDOW_SEC = 2.2;
 
 export class WorldSimulation {
@@ -369,14 +370,16 @@ export class WorldSimulation {
     if (!buffered) return;
 
     if (buffered.kind === 'evade') {
-      if (player.evadeCooldown <= 0 && !player.dash && player.statuses.shocked <= 0) {
-        // Spacebar Evade Dash can cancel basic recovery or windup casts for snappy dodge feel!
-        player.basic = null;
-        player.cast = null;
-        this.startEvadeDash(player, buffered.dir);
-        this.playerInputBuffer.consume();
-      } else if (player.evadeCooldown > 0) {
-        this.events.push({ type: 'low_mana', entityId: player.id, pos: { ...player.pos }, reason: 'cooldown' });
+      if (!player.dash && player.statuses.shocked <= 0) {
+        if (player.mana >= EVADE_DASH_MANA_COST) {
+          // Spacebar Evade Dash has no cooldown, costs 2 Mana, and cancels basic/cast for snappy dodge feel
+          player.mana = Math.max(0, player.mana - EVADE_DASH_MANA_COST);
+          player.basic = null;
+          player.cast = null;
+          this.startEvadeDash(player, buffered.dir);
+        } else {
+          this.events.push({ type: 'low_mana', entityId: player.id, pos: { ...player.pos }, reason: 'mana' });
+        }
         this.playerInputBuffer.consume();
       }
       return;
@@ -416,7 +419,7 @@ export class WorldSimulation {
   private startEvadeDash(entity: Entity, rawDir: Vec2): void {
     const dir = Math.hypot(rawDir.x, rawDir.z) > 0.05 ? normalize(rawDir) : { ...entity.facing };
     entity.facing = dir;
-    entity.evadeCooldown = 2.0;
+    entity.evadeCooldown = 0;
     entity.invulnTimer = 0.17;
     entity.dash = {
       dir,

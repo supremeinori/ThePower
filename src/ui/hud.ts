@@ -139,11 +139,10 @@ export class HudView {
             <button type="button" class="skill-card basic-card" id="card-dash">
               <div class="skill-top">
                 <span class="key-cap">SPACE</span>
-                <span class="mana-tag">0 MP</span>
+                <span class="mana-tag">2 MP</span>
               </div>
               <div class="skill-name">Arcane Dash</div>
-              <div class="skill-sub">Evade + I-Frame</div>
-              <div class="cd-mask" id="dash-cd" style="display:none"></div>
+              <div class="skill-sub">No CD | I-Frame</div>
             </button>
             ${[0, 1, 2]
               .map(
@@ -285,13 +284,7 @@ export class HudView {
     this.basicCard.querySelector('#basic-name')!.textContent = basicSpec.name;
     this.basicCard.querySelector('.mana-tag')!.textContent = `+${basicSpec.manaOnHit} MP`;
 
-    const dashCdMask = this.dashCard.querySelector('#dash-cd') as HTMLElement;
-    if (player.evadeCooldown > 0.05) {
-      dashCdMask.style.display = 'flex';
-      dashCdMask.textContent = player.evadeCooldown.toFixed(1);
-    } else {
-      dashCdMask.style.display = 'none';
-    }
+    this.dashCard.classList.toggle('insufficient', player.mana < 2);
 
     // 3 Skill Cards
     for (let i = 0; i < 3; i++) {

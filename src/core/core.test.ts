@@ -240,20 +240,28 @@ describe('Property-Tag Chemistry Engine', () => {
     expect(sawHit).toBe(true);
   });
 
-  it('executes Spacebar Evade Dash with displacement, i-frames, and cooldown', () => {
+  it('executes Spacebar Evade Dash with no cooldown, 2 Mana cost, displacement, and i-frames', () => {
     const world = new WorldSimulation();
     const p = world.getPlayer();
     const startX = p.pos.x;
+    p.mana = 50;
 
     world.queuePlayerEvadeDash({ x: 1, z: 0 });
     const evs = world.step(1 / 60, { x: 0, z: 0 }, { x: 5, z: 0 });
     expect(evs.some((ev) => ev.type === 'evade_dash')).toBe(true);
     expect(p.invulnTimer).toBeGreaterThan(0);
-    expect(p.evadeCooldown).toBeGreaterThan(1.5);
+    expect(p.evadeCooldown).toBe(0);
+    expect(p.mana).toBeLessThan(50);
 
     for (let i = 0; i < 12; i++) {
       world.step(1 / 60, { x: 0, z: 0 }, { x: 5, z: 0 });
     }
     expect(p.pos.x - startX).toBeGreaterThan(3.0);
+
+    // Rejects dash when Mana < 2
+    p.mana = 1;
+    world.queuePlayerEvadeDash({ x: 1, z: 0 });
+    const lowEvs = world.step(1 / 60, { x: 0, z: 0 }, { x: 5, z: 0 });
+    expect(lowEvs.some((ev) => ev.type === 'low_mana' && ev.reason === 'mana')).toBe(true);
   });
 });
