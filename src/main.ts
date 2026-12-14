@@ -64,7 +64,7 @@ const hud = new HudView(hudRoot, floatLayer, {
     ensureAudioUnlocked();
     if (mode === 'duel') crafter.toggle(false);
     world.setupMode(mode, botPresetIdx);
-    bgm.intensity = mode === 'duel' ? 'duel' : 'calm';
+    bgm.setIntensity(mode === 'duel' ? 'duel' : 'calm');
   },
   onToggleCrafter: () => {
     ensureAudioUnlocked();
@@ -118,7 +118,7 @@ const scouting = new ScoutingOverlay(scoutingEl, {
   },
   onBackPlayground: () => {
     world.setupMode('playground');
-    bgm.intensity = 'calm';
+    bgm.setIntensity('calm');
   },
 });
 

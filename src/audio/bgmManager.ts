@@ -1,8 +1,8 @@
 /**
  * Arena BGM Manager:
- * - Automatically plays /audio/bgm.mp3 if a Google Flow / Lyria track is placed in public/audio/bgm.mp3
- * - Seamlessly falls back to a built-in procedural Arcane Duel soundtrack (122 BPM D-minor harp + bass + duel percussion)
- * - Supports dynamic combat audio ducking (~22% dip on heavy impacts & spell clashes)
+ * - Plays the Google Flow Music track (/audio/arcane_duel.m4a) by default via Web Audio GainNode
+ * - Supports smooth fade-in, Playground vs 1v1 Duel intensity scaling, and combat sidechain ducking
+ * - Falls back automatically to procedural Arcane Duel synth if audio file fails to load
  */
 export class BgmManager {
   private ctx: AudioContext | null = null;
@@ -10,13 +10,13 @@ export class BgmManager {
   private stepTimer: number | null = null;
   private stepIndex = 0;
   private started = false;
-  private externalAudio: HTMLAudioElement | null = null;
+  private trackSource: AudioBufferSourceNode | null = null;
 
   muted = false;
   intensity: 'calm' | 'duel' = 'calm';
-  private readonly baseVolume = 0.24;
+  private readonly trackUrl = '/audio/arcane_duel.m4a';
 
-  // D natural minor / arcane modal progression (Hz)
+  // D natural minor / arcane modal progression (Hz) for fallback synth
   private readonly arpPatterns = [
     [293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 587.33, 440.0], // Dm
     [233.08, 293.66, 349.23, 440.0, 349.23, 293.66, 466.16, 349.23], // Bb
@@ -25,44 +25,66 @@ export class BgmManager {
   ];
   private readonly bassRoots = [73.42, 58.27, 65.41, 55.0];
 
+  private targetGain(): number {
+    if (this.muted) return 0;
+    return this.intensity === 'duel' ? 0.42 : 0.28;
+  }
+
   start(sharedCtx: AudioContext): void {
     if (this.started) return;
     this.started = true;
     this.ctx = sharedCtx;
 
     this.masterGain = sharedCtx.createGain();
-    this.masterGain.gain.value = this.muted ? 0 : this.baseVolume;
+    this.masterGain.gain.setValueAtTime(0.0001, sharedCtx.currentTime);
     this.masterGain.connect(sharedCtx.destination);
 
-    // Start procedural Arcane Duel BGM immediately with zero failed network probes.
-    // Call loadCustomTrack('/audio/bgm.mp3') or open with ?bgm=custom when using a Google Flow / Lyria mp3.
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('bgm') === 'custom') {
-      void this.loadCustomTrack('/audio/bgm.mp3');
-    } else {
-      this.startProceduralLoop();
-    }
+    void this.loadTrack(this.trackUrl);
   }
 
-  async loadCustomTrack(url: string): Promise<void> {
+  async loadTrack(url: string): Promise<void> {
+    if (!this.ctx || !this.masterGain) return;
     try {
-      const audio = new Audio(url);
-      audio.loop = true;
-      audio.volume = this.muted ? 0 : 0.35;
-      await audio.play();
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const arrayBuf = await res.arrayBuffer();
+      const audioBuf = await this.ctx.decodeAudioData(arrayBuf);
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.loop = true;
+      src.connect(this.masterGain);
+      this.trackSource?.stop();
+      src.start(0);
+      this.trackSource = src;
+
       if (this.stepTimer !== null) {
         window.clearInterval(this.stepTimer);
         this.stepTimer = null;
       }
-      this.externalAudio = audio;
+
+      // Smooth 1.1s fade-in when audio unlocks
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(0.0001, now);
+      this.masterGain.gain.linearRampToValueAtTime(this.targetGain(), now + 1.1);
     } catch {
+      this.masterGain.gain.setValueAtTime(this.targetGain(), this.ctx.currentTime);
       this.startProceduralLoop();
     }
   }
 
+  setIntensity(next: 'calm' | 'duel'): void {
+    this.intensity = next;
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.masterGain.gain.cancelScheduledValues(now);
+    this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, now);
+    this.masterGain.gain.linearRampToValueAtTime(this.targetGain(), now + 0.6);
+  }
+
   private startProceduralLoop(): void {
     if (this.stepTimer !== null) return;
-    // 122 BPM eighth notes (~246ms per step)
     this.stepTimer = window.setInterval(() => {
       if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
       this.playBeatStep(this.stepIndex++);
@@ -77,7 +99,6 @@ export class BgmManager {
     const bar = Math.floor(step / 8) % this.arpPatterns.length;
     const beat = step % 8;
 
-    // 1. Plucked arcane harp arpeggio
     const note = this.arpPatterns[bar][beat];
     const pluck = ctx.createOscillator();
     const pluckFilter = ctx.createBiquadFilter();
@@ -93,7 +114,6 @@ export class BgmManager {
     pluck.start(now);
     pluck.stop(now + 0.28);
 
-    // 2. Warm low bass pulse on downbeat & beat 4
     if (beat === 0 || (this.intensity === 'duel' && beat === 4)) {
       const bass = ctx.createOscillator();
       const bGain = ctx.createGain();
@@ -106,7 +126,6 @@ export class BgmManager {
       bass.stop(now + 0.75);
     }
 
-    // 3. Duel war drum percussion (subtle in playground, driving in 1v1 duel)
     if (beat === 0 || beat === 3 || (this.intensity === 'duel' && (beat === 4 || beat === 6))) {
       const kick = ctx.createOscillator();
       const kGain = ctx.createGain();
@@ -123,31 +142,23 @@ export class BgmManager {
   }
 
   /**
-   * Sidechain ducking: briefly drops BGM ~25% when heavy hit / clash / electric chain occurs.
+   * Sidechain ducking: briefly drops BGM ~40% on heavy hits, clashes, and chain reactions.
    */
   duck(): void {
-    if (this.muted) return;
-    if (this.externalAudio) {
-      this.externalAudio.volume = 0.18;
-      window.setTimeout(() => {
-        if (this.externalAudio && !this.muted) this.externalAudio.volume = 0.35;
-      }, 320);
-      return;
-    }
-    if (!this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
+    const target = this.targetGain();
     this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setValueAtTime(this.baseVolume * 0.55, now);
-    this.masterGain.gain.linearRampToValueAtTime(this.baseVolume, now + 0.36);
+    this.masterGain.gain.setValueAtTime(target * 0.56, now);
+    this.masterGain.gain.linearRampToValueAtTime(target, now + 0.42);
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.externalAudio) {
-      this.externalAudio.volume = muted ? 0 : 0.35;
-    }
     if (this.ctx && this.masterGain) {
-      this.masterGain.gain.setValueAtTime(muted ? 0 : this.baseVolume, this.ctx.currentTime);
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(this.targetGain(), now);
     }
   }
 }

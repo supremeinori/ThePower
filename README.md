@@ -38,12 +38,6 @@ Semua interaksi elemen diproses oleh `src/core/reactionEngine.ts` melalui 4 tag 
 - **Angin** (`force: push`): Mendorong & memperluas `gas` (Api/Uap), menggeser `liquid` (Air/Lumpur), dan tertahan oleh `solid` (Tanah/Es).
 - **Spell Clash**: Proyektil dan dinding lawan yang saling beradu dihitung dari selisih biaya Mana (`manaPower`).
 
-## Kustomisasi BGM (Google Flow / Lyria 3.5)
+## Audio & BGM (Google Flow Music)
 
-Secara bawaan, game menjalankan **Procedural Arcane Duel BGM** (Web Audio API) lengkap dengan *combat audio ducking*. Jika ingin memakai musik hasil generate **Google Flow Music / Lyria 3.5**, cukup simpan file audio ke:
-
-```text
-public/audio/bgm.mp3
-```
-
-Engine `src/audio/bgmManager.ts` akan memutarnya otomatis saat game dibuka dengan `?bgm=custom`.
+BGM utama menggunakan track instrumental **`Arcane Duel`** (`2:58`, 124 BPM) hasil generate **Google Flow Music** yang terpasang di `public/audio/arcane_duel.m4a`, lengkap dengan *fade-in*, peningkat intensitas saat `1v1 Duel`, dan *sidechain combat ducking* lewat `src/audio/bgmManager.ts` (dengan fallback otomatis ke procedural synth jika file gagal dimuat).
