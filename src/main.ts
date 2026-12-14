@@ -100,6 +100,16 @@ const hud = new HudView(hudRoot, floatLayer, {
     ensureAudioUnlocked();
     world.queuePlayerSkill(slot, world.getEnemy().pos);
   },
+  onClickDash: () => {
+    ensureAudioUnlocked();
+    const move = getMoveInput();
+    const p = world.getPlayer();
+    const dir =
+      Math.hypot(move.x, move.z) > 0.05
+        ? move
+        : { x: raycaster.aimTarget.x - p.pos.x, z: raycaster.aimTarget.z - p.pos.z };
+    world.queuePlayerEvadeDash(dir);
+  },
 });
 
 const scouting = new ScoutingOverlay(scoutingEl, {
@@ -154,6 +164,18 @@ window.addEventListener('keydown', (ev) => {
 
   ensureAudioUnlocked();
   keys.add(ev.code);
+
+  if (ev.code === 'Space') {
+    ev.preventDefault();
+    const move = getMoveInput();
+    const p = world.getPlayer();
+    const dir =
+      Math.hypot(move.x, move.z) > 0.05
+        ? move
+        : { x: raycaster.aimTarget.x - p.pos.x, z: raycaster.aimTarget.z - p.pos.z };
+    world.queuePlayerEvadeDash(dir);
+    return;
+  }
 
   if (ev.code === 'KeyQ') world.queuePlayerSkill(0, raycaster.aimTarget);
   if (ev.code === 'KeyE') world.queuePlayerSkill(1, raycaster.aimTarget);

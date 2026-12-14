@@ -12,6 +12,7 @@ export interface HudCallbacks {
   onClearArena: () => void;
   onQuickLabCast: (element: ElementId) => void;
   onClickSkillSlot: (slot: 0 | 1 | 2) => void;
+  onClickDash: () => void;
 }
 
 const SKILL_KEYS = ['Q', 'E', 'X'] as const;
@@ -50,6 +51,7 @@ export class HudView {
   private comboNum!: HTMLElement;
   private skillCards: HTMLElement[] = [];
   private basicCard!: HTMLElement;
+  private dashCard!: HTMLElement;
   private labStrip!: HTMLElement;
   private duelScoreEl!: HTMLElement;
   private dummyBtn!: HTMLButtonElement;
@@ -134,6 +136,15 @@ export class HudView {
               <div class="skill-name" id="basic-name">Arcane Slash</div>
               <div class="skill-sub">Basic Attack</div>
             </button>
+            <button type="button" class="skill-card basic-card" id="card-dash">
+              <div class="skill-top">
+                <span class="key-cap">SPACE</span>
+                <span class="mana-tag">0 MP</span>
+              </div>
+              <div class="skill-name">Arcane Dash</div>
+              <div class="skill-sub">Evade + I-Frame</div>
+              <div class="cd-mask" id="dash-cd" style="display:none"></div>
+            </button>
             ${[0, 1, 2]
               .map(
                 (i) => `
@@ -164,7 +175,7 @@ export class HudView {
         </div>
 
         <div class="controls-hint">
-          WASD Gerak | Klik Kiri Basic Attack | Q / E / X Cast Custom Skill | Tab Buka Skill Crafter | 1-6 Uji 6 Elemen Cepat
+          WASD Gerak | Space Dash | Klik Kiri Basic Attack | Q / E / X Custom Skill | Tab Skill Crafter | 1-6 Uji 6 Elemen
         </div>
       </section>
     `;
@@ -181,6 +192,7 @@ export class HudView {
     this.comboBox = this.root.querySelector('#combo-box')!;
     this.comboNum = this.root.querySelector('#combo-num')!;
     this.basicCard = this.root.querySelector('#card-basic')!;
+    this.dashCard = this.root.querySelector('#card-dash')!;
     this.skillCards = [0, 1, 2].map((i) => this.root.querySelector(`#card-skill-${i}`)!);
     this.labStrip = this.root.querySelector('#lab-strip')!;
     this.duelScoreEl = this.root.querySelector('#duel-score')!;
@@ -207,6 +219,7 @@ export class HudView {
       });
     });
 
+    this.dashCard.addEventListener('click', () => this.cb.onClickDash());
     this.skillCards.forEach((card, i) => {
       card.addEventListener('click', () => this.cb.onClickSkillSlot(i as 0 | 1 | 2));
     });
@@ -267,10 +280,18 @@ export class HudView {
         : `${Math.ceil(enemy.hp)} / ${enemy.maxHp}`;
     this.renderStatuses(this.enemyStatuses, enemy);
 
-    // Basic Attack Card
+    // Basic Attack Card & Spacebar Dash Card
     const basicSpec = BASIC_ATTACKS[player.loadout.basicAttack];
     this.basicCard.querySelector('#basic-name')!.textContent = basicSpec.name;
     this.basicCard.querySelector('.mana-tag')!.textContent = `+${basicSpec.manaOnHit} MP`;
+
+    const dashCdMask = this.dashCard.querySelector('#dash-cd') as HTMLElement;
+    if (player.evadeCooldown > 0.05) {
+      dashCdMask.style.display = 'flex';
+      dashCdMask.textContent = player.evadeCooldown.toFixed(1);
+    } else {
+      dashCdMask.style.display = 'none';
+    }
 
     // 3 Skill Cards
     for (let i = 0; i < 3; i++) {

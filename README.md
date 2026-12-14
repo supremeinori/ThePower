@@ -21,6 +21,7 @@ npm run build
 ## Kontrol Utama
 
 - `W A S D` / Panah: Gerak karakter
+- **`Space`**: **Arcane Dash** (`0 MP`, CD `2.0s`, *invulnerability frames* `0.17s` + bisa membatalkan *recovery* Basic Attack / *cast*)
 - **Mouse**: Bidik (raycast langsung ke lantai arena 3D)
 - **Klik Kiri (`LMB`)**: Basic Attack pilihan (`0 Mana`, memulihkan `+4` s/d `+6 Mana` setiap hit & menaikkan Hit Combo)
 - `Q` / `E` / `X`: Cast 3 Custom Skill (Skill 1 = `Q`, Skill 2 = `E`, Skill 3 = `X`)

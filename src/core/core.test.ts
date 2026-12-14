@@ -239,4 +239,21 @@ describe('Property-Tag Chemistry Engine', () => {
     }
     expect(sawHit).toBe(true);
   });
+
+  it('executes Spacebar Evade Dash with displacement, i-frames, and cooldown', () => {
+    const world = new WorldSimulation();
+    const p = world.getPlayer();
+    const startX = p.pos.x;
+
+    world.queuePlayerEvadeDash({ x: 1, z: 0 });
+    const evs = world.step(1 / 60, { x: 0, z: 0 }, { x: 5, z: 0 });
+    expect(evs.some((ev) => ev.type === 'evade_dash')).toBe(true);
+    expect(p.invulnTimer).toBeGreaterThan(0);
+    expect(p.evadeCooldown).toBeGreaterThan(1.5);
+
+    for (let i = 0; i < 12; i++) {
+      world.step(1 / 60, { x: 0, z: 0 }, { x: 5, z: 0 });
+    }
+    expect(p.pos.x - startX).toBeGreaterThan(3.0);
+  });
 });

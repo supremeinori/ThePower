@@ -62,6 +62,15 @@ export class VfxSystem {
       this.spawnDirectionalSparks(ev.pos, { x: 0, z: -1 }, theme.elementColors[ev.bElement], 8, 9, true);
     } else if (ev.type === 'cast_release' && ev.delivery === 'nova') {
       this.spawnShockRing(ev.pos, theme.elementColors[ev.element], 3.0 * ev.scale, 0.3);
+    } else if (ev.type === 'evade_dash') {
+      this.spawnShockRing(ev.pos, theme.playerAccentHex, 1.5, 0.22);
+      this.spawnDirectionalSparks(
+        ev.pos,
+        { x: -ev.dir.x, z: -ev.dir.z },
+        theme.elementColors.wind,
+        10,
+        9.5
+      );
     } else if (ev.type === 'reaction') {
       if (ev.kind === 'conduct') {
         const col = theme.elementColors.lightning;

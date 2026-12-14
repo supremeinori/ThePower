@@ -92,6 +92,7 @@ export interface DashState {
   duration: number;
   trailTimer: number;
   hitIds: Set<string>;
+  isEvade?: boolean;
 }
 
 export type Team = 'player' | 'enemy';
@@ -112,6 +113,8 @@ export interface Entity {
   manaRegen: number;
   loadout: PlayerLoadout;
   cooldowns: [number, number, number];
+  evadeCooldown: number;
+  invulnTimer: number;
   cast: CastState | null;
   basic: BasicAttackState | null;
   basicCooldown: number;
@@ -248,6 +251,13 @@ export type CombatEvent =
       entityId: string;
       pos: Vec2;
       reason: 'mana' | 'cooldown';
+    }
+  | {
+      type: 'evade_dash';
+      entityId: string;
+      team: Team;
+      pos: Vec2;
+      dir: Vec2;
     }
   | {
       type: 'round_end';

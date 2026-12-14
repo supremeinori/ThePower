@@ -173,6 +173,7 @@ export class WorldSimulation {
     if (p) {
       p.mana = p.maxMana;
       p.cooldowns = [0, 0, 0];
+      p.evadeCooldown = 0;
     }
   }
 
@@ -209,6 +210,10 @@ export class WorldSimulation {
 
   queuePlayerSkill(slot: 0 | 1 | 2, target: Vec2): void {
     this.playerInputBuffer.pushSkill(this.simTime, slot, target);
+  }
+
+  queuePlayerEvadeDash(dir: Vec2): void {
+    this.playerInputBuffer.pushEvade(this.simTime, dir);
   }
 
   step(rawDt: number, playerMoveInput: Vec2, playerAimTarget: Vec2): CombatEvent[] {
@@ -363,6 +368,20 @@ export class WorldSimulation {
     const buffered = this.playerInputBuffer.peek(this.simTime);
     if (!buffered) return;
 
+    if (buffered.kind === 'evade') {
+      if (player.evadeCooldown <= 0 && !player.dash && player.statuses.shocked <= 0) {
+        // Spacebar Evade Dash can cancel basic recovery or windup casts for snappy dodge feel!
+        player.basic = null;
+        player.cast = null;
+        this.startEvadeDash(player, buffered.dir);
+        this.playerInputBuffer.consume();
+      } else if (player.evadeCooldown > 0) {
+        this.events.push({ type: 'low_mana', entityId: player.id, pos: { ...player.pos }, reason: 'cooldown' });
+        this.playerInputBuffer.consume();
+      }
+      return;
+    }
+
     if (buffered.kind === 'skill') {
       const skill = player.loadout.skills[buffered.slot];
       // Dash Cancel Priority: a Dash skill can cancel Basic Attack recovery!
@@ -392,6 +411,34 @@ export class WorldSimulation {
         this.playerInputBuffer.consume();
       }
     }
+  }
+
+  private startEvadeDash(entity: Entity, rawDir: Vec2): void {
+    const dir = Math.hypot(rawDir.x, rawDir.z) > 0.05 ? normalize(rawDir) : { ...entity.facing };
+    entity.facing = dir;
+    entity.evadeCooldown = 2.0;
+    entity.invulnTimer = 0.17;
+    entity.dash = {
+      dir,
+      remaining: 0.18,
+      speed: 24.0,
+      element: 'wind',
+      tags: { temperature: 0, state: 'gas', conductive: false, force: 'none' },
+      power: 0,
+      scale: 1,
+      leavesSurface: false,
+      duration: 0,
+      trailTimer: 0,
+      hitIds: new Set(),
+      isEvade: true,
+    };
+    this.events.push({
+      type: 'evade_dash',
+      entityId: entity.id,
+      team: entity.team,
+      pos: { ...entity.pos },
+      dir,
+    });
   }
 
   private tryStartBasic(entity: Entity, target: Vec2): void {
@@ -515,6 +562,8 @@ export class WorldSimulation {
     for (let i = 0; i < 3; i++) {
       if (entity.cooldowns[i] > 0) entity.cooldowns[i] = Math.max(0, entity.cooldowns[i] - dt);
     }
+    if (entity.evadeCooldown > 0) entity.evadeCooldown = Math.max(0, entity.evadeCooldown - dt);
+    if (entity.invulnTimer > 0) entity.invulnTimer = Math.max(0, entity.invulnTimer - dt);
     if (entity.basicCooldown > 0) entity.basicCooldown = Math.max(0, entity.basicCooldown - dt);
     if (entity.basicComboReset > 0) {
       entity.basicComboReset -= dt;
@@ -576,33 +625,35 @@ export class WorldSimulation {
           });
         }
       }
-      // Dash contact damage & surface interaction
-      for (const target of this.entities) {
-        if (target.team === entity.team || entity.dash.hitIds.has(target.id)) continue;
-        if (dist(entity.pos, target.pos) <= entity.radius + target.radius + 0.5 * entity.dash.scale) {
-          entity.dash.hitIds.add(target.id);
-          this.applyElementalHit(
-            target,
-            entity,
-            entity.dash.element,
-            entity.dash.tags,
-            entity.dash.power,
-            entity.dash.dir,
-            false
-          );
+      // Dash contact damage & surface interaction (skip for pure evade dash)
+      if (!entity.dash.isEvade) {
+        for (const target of this.entities) {
+          if (target.team === entity.team || entity.dash.hitIds.has(target.id)) continue;
+          if (dist(entity.pos, target.pos) <= entity.radius + target.radius + 0.5 * entity.dash.scale) {
+            entity.dash.hitIds.add(target.id);
+            this.applyElementalHit(
+              target,
+              entity,
+              entity.dash.element,
+              entity.dash.tags,
+              entity.dash.power,
+              entity.dash.dir,
+              false
+            );
+          }
         }
-      }
-      for (const surf of this.surfaces) {
-        if (dist(entity.pos, surf.pos) <= surf.radius + entity.radius + 0.6) {
-          reactTagsWithSurface(
-            entity.dash.tags,
-            entity.dash.dir,
-            entity.id,
-            entity.team,
-            entity.dash.power,
-            surf,
-            this.makeReactionCtx()
-          );
+        for (const surf of this.surfaces) {
+          if (dist(entity.pos, surf.pos) <= surf.radius + entity.radius + 0.6) {
+            reactTagsWithSurface(
+              entity.dash.tags,
+              entity.dash.dir,
+              entity.id,
+              entity.team,
+              entity.dash.power,
+              surf,
+              this.makeReactionCtx()
+            );
+          }
         }
       }
       if (entity.dash.remaining <= 0) {
@@ -1223,6 +1274,7 @@ export class WorldSimulation {
     knockback?: number;
   }): void {
     const { target, attackerId, attackerTeam, damage, dir, element, isHeavy, isBasic, hitstopFrames } = opts;
+    if (target.invulnTimer > 0) return;
     target.hp = Math.max(0, target.hp - damage);
 
     // 2-frame pure white hit flash + squash-stretch + flinch + micro-knockback
@@ -1359,6 +1411,8 @@ export class WorldSimulation {
       manaRegen: 8.5,
       loadout: opts.loadout,
       cooldowns: [0, 0, 0],
+      evadeCooldown: 0,
+      invulnTimer: 0,
       cast: null,
       basic: null,
       basicCooldown: 0,
@@ -1385,6 +1439,8 @@ export class WorldSimulation {
     e.hp = e.maxHp;
     e.mana = e.maxMana;
     e.cooldowns = [0, 0, 0];
+    e.evadeCooldown = 0;
+    e.invulnTimer = 0;
     e.cast = null;
     e.basic = null;
     e.basicCooldown = 0;

@@ -66,6 +66,9 @@ export class SfxSynth {
       case 'low_mana':
         this.playFizzle();
         break;
+      case 'evade_dash':
+        this.playDashWhoosh();
+        break;
       case 'round_end':
         this.playFinisherBoom();
         onHeavyAudio?.();
@@ -312,6 +315,28 @@ export class SfxSynth {
     osc.connect(g).connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.09);
+  }
+
+  private playDashWhoosh(): void {
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    if (!this.noiseBuffer) return;
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(this.jitter(1400), now);
+    filter.frequency.exponentialRampToValueAtTime(340, now + 0.16);
+    filter.Q.value = 2.8;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(this.volume * 0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 0.19);
   }
 
   private playFinisherBoom(): void {
